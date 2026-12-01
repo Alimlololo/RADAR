@@ -1,0 +1,19 @@
+<!--
+  Label Studio labelling interface for Radar.
+  Paste into: Project -> Settings -> Labeling Interface -> Code.
+  Each annotator works in their own account; neither sees the other's answer
+  (Project -> Settings -> Annotation: "Show annotations to annotators" OFF).
+-->
+<View>
+  <Header value="Прочитайте пост и выберите один класс (см. docs/LABELING_GUIDE.md)"/>
+  <Text name="text" value="$text_anonymized"/>
+  <View style="margin-top: 8px; color: #888">
+    <Text name="meta" value="language: $language | source_type: $source_type | id: $radar_id"/>
+  </View>
+  <Choices name="label" toName="text" choice="single" showInLine="true" required="true">
+    <Choice value="SUSPICIOUS_RECRUITMENT" hotkey="1"/>
+    <Choice value="LEGITIMATE_JOB" hotkey="2"/>
+    <Choice value="OTHER" hotkey="3"/>
+  </Choices>
+  <TextArea name="comment" toName="text" placeholder="Необязательно: почему трудно решить" rows="2"/>
+</View>

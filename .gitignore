@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.venv-labelstudio/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Secrets: the anonymization salt lives ONLY here
+.env
+
+# Data: real data never goes into the repo
+data/processed/*
+!data/processed/.gitkeep
+data/raw/*
+!data/raw/.gitkeep
+data/labelstudio/
+*.db
+*.sqlite
+
+# Frontend
+node_modules/
+.next/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
