@@ -7,9 +7,12 @@ fit on train -> choose hyper-parameters and the UNCERTAIN threshold on VALIDATIO
 TEST once -> save metrics.
 
 Config keys (see experiments/*.yaml):
-    name, model (rules | tfidf | llm | length | source), seed, split {train, val, test}, output_dir,
+    name, model (rules | tfidf | xlmr | llm | length | source), seed, split {train, val, test},
+    output_dir,
     grid {C: [...], char_ngrams: [[2, 4], ...]}   (tfidf only)
-    min_coverage                                   (tfidf: share of posts that must get an answer)
+    min_coverage                (tfidf, xlmr: share of posts that must get an answer)
+    model_name, max_length, max_epochs, batch_size, learning_rate, patience, device,
+    save_checkpoint             (xlmr only; needs pip install -e ".[ml]")
     predictions, model_attribution, prompt_file    (llm only, see below)
     smoke_test: true   use the invented demo CSV instead of the database. The result file then says
                        "data_kind": "synthetic_smoke_test": it only proves the code runs and is
@@ -155,6 +158,36 @@ def run_llm(texts_by_split, labels_by_split, config, data=None):
     return predict, params, {"predicted_ids": set(predictions)}
 
 
+XLMR_SETTINGS = ("model_name", "max_length", "max_epochs", "batch_size", "learning_rate",
+                 "patience", "device")
+
+
+def run_xlmr(texts_by_split, labels_by_split, config, data=None):
+    try:
+        from radar.models.transformer import TransformerModel
+        model = TransformerModel(seed=config.get("seed", 42),
+                                 **{k: config[k] for k in XLMR_SETTINGS if k in config})
+        model.fit(texts_by_split["train"], labels_by_split["train"],
+                  texts_by_split["val"], labels_by_split["val"])
+    except ImportError as err:
+        raise SystemExit(f"model: xlmr needs torch and transformers ({err.name} is missing). "
+                         'Install them with: pip install -e ".[ml]"  (several GB)') from err
+    threshold = choose_threshold(model.predict_proba(texts_by_split["val"]),
+                                 labels_by_split["val"], config.get("min_coverage", 0.8))
+    if config.get("save_checkpoint"):  # about 1 GB, so only when asked; data/ is git-ignored
+        model.save(PROJECT_ROOT / "data" / "processed" / "checkpoints" / config["name"])
+
+    def predict(texts, ids=None):
+        proba = model.predict_proba(texts)
+        return labels_from_proba(proba, threshold), proba[:, LABELS.index(SUSPICIOUS)].tolist()
+
+    params = {**{k: getattr(model, k) for k in XLMR_SETTINGS if k != "device"},
+              "device": model.device, "seed": model.seed, "best_epoch": model.best_epoch,
+              "history": model.history, "uncertain_threshold": threshold,
+              "val_macro_f1_before_threshold": round(model.best_val_macro_f1, 4)}
+    return predict, params, {}
+
+
 def run_length(texts_by_split, labels_by_split, config, data=None):
     def lengths(texts):
         return [len(t) for t in texts]
@@ -210,7 +243,7 @@ def train_and_evaluate(config: dict, session) -> dict:
     texts = {s: [messages[i].text_anonymized for i in ids[s]] for s in SPLITS}
     labels = {s: [next(r.label for r in rows if r.id == i) for i in ids[s]] for s in SPLITS}
 
-    runners = {"rules": run_rules, "tfidf": run_tfidf, "llm": run_llm,
+    runners = {"rules": run_rules, "tfidf": run_tfidf, "xlmr": run_xlmr, "llm": run_llm,
                "length": run_length, "source": run_source}
     data = {"ids": ids, "source_type": {i: messages[i].source_type for s in SPLITS for i in ids[s]}}
     predict, params, extra = runners[config["model"]](texts, labels, config, data)

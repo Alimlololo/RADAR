@@ -1,0 +1,16 @@
+# Model C on the real, human-labelled data. Same seed and split as rules_real / tfidf_real.
+# Needs pip install -e ".[ml]". Results: experiments/results/xlmr_real.json
+name: xlmr_real
+model: xlmr
+seed: 42
+split: {train: 0.7, val: 0.15, test: 0.15}
+min_coverage: 0.8
+model_name: xlm-roberta-base
+max_length: 128
+max_epochs: 10
+patience: 2
+batch_size: 16
+learning_rate: 2.0e-5
+device: auto
+save_checkpoint: true   # best weights -> data/processed/checkpoints/xlmr_real (git-ignored)
+output_dir: experiments/results

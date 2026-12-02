@@ -1,0 +1,13 @@
+# Code check on the invented demo posts. The result file says "synthetic_smoke_test": not a result.
+# Needs pip install -e ".[ml]"; downloads xlm-roberta-base once (about 1 GB, then cached).
+name: smoke_xlmr
+model: xlmr
+smoke_test: true
+seed: 42
+split: {train: 0.5, val: 0.25, test: 0.25}
+min_coverage: 0.5
+model_name: xlm-roberta-base
+max_length: 32
+max_epochs: 1
+batch_size: 4
+output_dir: data/processed/smoke_results

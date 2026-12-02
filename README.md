@@ -92,8 +92,13 @@ python -m radar.gate                   # >= 300 SUSPICIOUS and >= 300 LEGITIMATE
 python -m radar.nlp.dedup              # near-duplicate clusters (also done by radar.train)
 python -m radar.train --config experiments/rules_real.yaml
 python -m radar.train --config experiments/tfidf_real.yaml
+python -m radar.train --config experiments/length_real.yaml    # shortcut checks (D15)
+python -m radar.train --config experiments/source_real.yaml
+# Model C (XLM-R) needs the [ml] extra (several GB): pip install -e ".[ml]"
+python -m radar.train --config experiments/xlmr_real.yaml       # MPS on Apple Silicon, else CPU
 #    -> experiments/results/*.json
 #    Code check on the invented demo posts (NOT a result): experiments/smoke_*.yaml
+#    Slow test that trains XLM-R for one epoch on the demo posts: pytest -m slow
 ```
 
 ### hh.kz API token
