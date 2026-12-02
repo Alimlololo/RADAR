@@ -10,24 +10,31 @@ Read it before every phase.
    No dead buttons. No hardcoded results that should be computed.
 3. All external integrations (eGov, АФМ, «Кибернадзор») are **mock adapters**, labelled `SIMULATED`
    in UI, API and docs. Never imply Radar is connected to or approved by any authority.
-4. Privacy at ingest: anonymize before anything touches disk. Salt only in `.env`; keep a backup of it outside the repo
-   (losing it breaks all hashes and graph links). No raw text stored.
+4. Privacy at ingest: anonymize before anything touches disk. Salt only in `.env`; keep a backup
+   of it outside the repo (losing it breaks all hashes and graph links). No raw text stored.
    No deanonymization feature. The real dataset is never published.
 5. Synthetic data: `is_synthetic=true`, train split only, never validation/test.
 6. Work phase by phase (section 14). After each phase: `pytest`, `ruff check .`, verify features
    actually work, update docs (LEARNING.md entry), list done / remaining.
-7. Platform: Windows laptop (and a Mac), Python 3.12 (switched from 3.11 on 2026-12-02), no `make` installed → every command must also work as a
-   plain `python -m ...` / `npm ...` command.
+7. Platform: macOS, Python 3.12 (Homebrew `python@3.12`), project venv `.venv`, Label Studio in its
+   own venv `.venv-labelstudio`. No `make` → every command must also work as a plain
+   `python -m ...` / `npm ...` command.
 
 ## Commands
 
 ```
-.venv\Scripts\activate            # Windows (bash: source .venv/Scripts/activate)
+source .venv/bin/activate
 pytest -q
 ruff check .
 python -m radar.ingest.csv_importer data/synthetic/demo_posts.csv
 uvicorn radar.api.app:app --reload
+
+# Label Studio (annotation), always with BOTH variables:
+LABEL_STUDIO_BASE_DATA_DIR=data/labelstudio COLLECT_ANALYTICS=false .venv-labelstudio/bin/label-studio start --no-browser --port 8080
 ```
+
+Warning: `label-studio --version`, and any start without these two variables, starts a server that
+writes its data to `~/Library/Application Support/label-studio` (outside the project) with analytics on.
 
 ---
 

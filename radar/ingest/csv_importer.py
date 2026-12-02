@@ -15,7 +15,8 @@ CSV columns (only `text` is required):
 Command line:
     python -m radar.ingest.csv_importer data/synthetic/demo_posts.csv --dataset-version demo-v1
 
-Keep real CSVs in data/raw/ (git-ignored) and delete them after import.
+Keep real CSVs in data/raw/ (git-ignored) and delete them after import (exception: published
+news quotes are kept as the provenance record, see docs/DECISIONS.md, D12).
 """
 
 import argparse

@@ -1,8 +1,8 @@
 <!--
   Label Studio labelling interface for Radar.
   Paste into: Project -> Settings -> Labeling Interface -> Code.
-  Each annotator works in their own account; neither sees the other's answer
-  (Project -> Settings -> Annotation: "Show annotations to annotators" OFF).
+  Each annotator works in their own account. Label Studio Community has no setting that hides
+  the other annotator's answer: see docs/LABELING_GUIDE.md, "Как провести сессию разметки".
 -->
 <View>
   <Header value="Прочитайте пост и выберите один класс (см. docs/LABELING_GUIDE.md)"/>

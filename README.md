@@ -82,7 +82,7 @@ python -m radar.ingest.hh_loader --text "подработка" --max 300 --datas
 
 # 3. Label Studio: export → annotate → export from Label Studio → import back
 python -m radar.ingest.labelstudio_export --only-unlabelled --real-only --out data/processed/labelstudio_tasks.json
-python -m radar.ingest.labelstudio_import data/labelstudio/export.json --adjudicator 3
+python -m radar.ingest.labelstudio_import data/labelstudio/export/A.json data/labelstudio/export/B.json data/labelstudio/export/adj.json --adjudicator <id>
 
 # 4. Agreement and the go/no-go gate (Dec 13)
 python -m radar.annotation_stats       # Cohen's kappa, % agreement -> data/processed/annotation_stats.json
@@ -129,16 +129,14 @@ LABEL_STUDIO_BASE_DATA_DIR=data/labelstudio COLLECT_ANALYTICS=false \
 
 Then, at <http://localhost:8080>:
 
-1. Create one local account per person (annotator 1, annotator 2, adjudicator). Note each user's
-   id (Organization page): the adjudicator's id goes to `--adjudicator`.
-2. Create a project → *Settings → Labeling Interface → Code* → paste
-   [annotation/label_config.xml](annotation/label_config.xml).
-3. *Settings → Annotation*: turn **off** "Show annotations to annotators"; set the overlap so every
-   task is annotated by **2** people.
-4. *Import* `data/processed/labelstudio_tasks.json`.
-5. When done: *Export → JSON* → save as `data/labelstudio/export.json` → run the import command above.
+the step-by-step annotation session is in [docs/LABELING_GUIDE.md](docs/LABELING_GUIDE.md)
+("Как провести сессию разметки").
 
-Annotators follow [docs/LABELING_GUIDE.md](docs/LABELING_GUIDE.md).
+Limitation of the free Community Edition (checked in the official docs, 2026-12-02): it has **no**
+setting that hides annotators' answers from each other, no "annotations per task" (overlap) setting
+and no annotator role; these exist only in Starter Cloud / Enterprise
+([comparison](https://labelstud.io/guide/label_studio_compare)). Independence of the two
+annotators therefore rests on the session rules in the guide, and the report must say so.
 
 ## Repository layout
 

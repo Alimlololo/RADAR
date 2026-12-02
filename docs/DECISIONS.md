@@ -170,3 +170,82 @@ installed with `brew install python@3.12`; `.venv` and `.venv-labelstudio` were 
 All 188 tests pass on 3.12; `pip install --dry-run torch transformers` resolves on 3.12 (nothing
 installed yet). The Windows laptop needs Python 3.12 too (`py -3.12 -m venv .venv`).
 To undo: change the two lines in `pyproject.toml` back and re-create `.venv`.
+
+## D12. News quotes (2026-12-02)
+
+**What was found.** 64 quotes of recruitment messages from Kazakhstan media and government sites
+(13 sites, 23 articles), collected by hand into `data/raw/news_quotes.csv`:
+
+| | ru | kk | total |
+|---|---|---|---|
+| full messages | 14 | 7 | 21 |
+| fragments | 31 | 12 | 43 |
+
+3 of the 7 Kazakh full messages are the Kazakh version of Russian АРРФР quotes on the same press
+release (gov.kz, `?lang=kk`), i.e. translations, **not independent examples**. Fragments are 2-6
+words long (38 of 43 have 2-4 words), i.e. phrases of the kind «доход без вложений»
+(invented example; no quote from `data/raw` is copied into the public repository).
+
+**Verification (2026-12-02, this Mac).** `python scripts/verify_quotes.py --all-urls --write`
+re-downloaded every page and found 62 of 64 quotes on their primary page. The other 2 were found by
+hand with `curl`, text identical: news_043 (kursiv.media sends gzip-compressed pages even when not
+asked; `urllib` does not decompress them) and news_051 (fingramota.kz: Python cannot verify the
+site's certificate chain, curl can). No quote text was changed, no row was deleted. Result:
+64/64 `quote_verified=true`; the two hand checks are written in the `note` column.
+
+Script fixes (approved by the student, same day): pages with `Content-Encoding: gzip` are
+decompressed (news_043 is now found by the script too). fingramota.kz: the cause is the site, not
+Python. Python (Homebrew 3.12) has its root certificates (`/opt/homebrew/etc/openssl@3/cert.pem`;
+nur.kz verifies fine), but fingramota.kz sends an incomplete chain: its certificate is issued by
+"GoGetSSL RSA DV SSL CA 2", which the server does not send (`openssl s_client`: "unable to verify
+the first certificate"). Certificate checks are **not** switched off; the script reports
+`fetch_status=ssl_error`. New column `verified_by` (`script` / `manual YYYY-MM-DD`): `--write`
+never changes a row checked by hand, and a page that fails to load changes nothing; `false` is
+written only when the page loaded and the quote is not on it. Re-run on 2026-12-02: 62 `script`,
+2 `manual 2026-12-02`, 64/64 true.
+The script checks that the words are on the page; it cannot tell whether they are the recruiter's
+words or the journalist's (the student checks a random sample by hand).
+
+**Dates.** Missing publication dates were taken only from the pages (`datePublished` /
+`article:published_time` / the date shown on the article): 8 rows filled. news_060/061
+(kaz.inform.kz, fragments) stay without a date: the site answered 403 on 2026-12-02.
+
+**What is imported.** Only `news_quotes_full.csv` (full messages, verified, with a date): 21 posts,
+`dataset_version=news-quotes-v1`, `source_type=news`, `label` and `final_label` empty (people label
+them). Fragments are **not** posts: a 2-word phrase without context is not a message anyone
+received. They may serve as vocabulary for the rules model (A), and only through the TRAIN split
+(D7).
+
+**What it means for the gate.** Estimate, not a measurement: open Kazakhstan media contain on the
+order of tens of unique verbatim recruitment quotes, because outlets retell the same press releases
+(FinGramota, Stopfake, АРРФР); in this collection 23 articles gave 21 full messages. 300 suspicious
+posts cannot come from news.
+
+**Raw CSVs are kept** in `data/raw/` (exception to "delete after import" in
+`radar/ingest/csv_importer.py`): they hold only quotes already published by media and government
+sites, with no personal identifiers, and with their URLs they are the provenance record for the
+defense. They are still never committed (`data/raw/*` is git-ignored).
+
+**Validator change.** One article often quotes 3-4 different messages, so `validate_collection`
+no longer reports "same source_url"; a duplicate is only the pair (same URL + same normalized text).
+The "same text" and "near-copy" checks are unchanged. Tests in `tests/test_validate_collection.py`.
+
+## D13. Independent annotation: separate Label Studio projects (2026-12-02)
+
+Label Studio Community has no setting that hides annotators' answers from each other and no
+"annotations per task" setting (official comparison: https://labelstud.io/guide/label_studio_compare,
+rows "Overlap configuration" and "Role-based access control": Community ❌). Decision (student):
+**independence of annotation is ensured by separate projects, not by a Label Studio setting**:
+"Radar v1 — A" and "Radar v1 — B" with identical tasks, one per annotator, and "Radar v1 — adj"
+with only the disagreements, for the adjudicator.
+
+Implementation (approved by the student, 2026-12-02):
+* `labelstudio_import` takes several exports in one command (`A.json B.json adj.json`) and joins
+  the answers by radar_id. Label Studio user ids are server-wide (checked in the installed 1.23
+  schema: an annotation's `completed_by_id` points to the single `htx_user` table, not to a
+  project), so annotator_1/annotator_2 are still the two smallest non-adjudicator user ids.
+* The same user id in two exports (someone labelled another person's project) stops the import
+  with the task's radar_id; an adjudicator export without A and B is refused.
+* `labelstudio_export --only-disagreements` builds the adjudicator's tasks.
+* Limitation to report: in Community every project is visible to every user, so "do not open the
+  other project" is still a session rule; the import only catches answers given in the wrong project.

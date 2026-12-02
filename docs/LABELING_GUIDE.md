@@ -78,6 +78,57 @@
 4. Не обсуждайте посты с другим разметчиком, пока оба не закончили: иначе каппа будет завышена.
 5. Не нажимайте *Skip* без причины: пропущенный пост не попадает в набор.
 
+## Как провести сессию разметки
+
+Для организатора (автора проекта). Все команды — из папки проекта, с активным `.venv`.
+
+1. **Задачи для Label Studio:**
+   `python -m radar.ingest.labelstudio_export --dataset-version news-quotes-v1 --only-unlabelled --out data/processed/labelstudio_tasks_news.json`
+   В файле только `radar_id`, `text_anonymized`, `language` — источник поста разметчики не видят.
+2. **Запустить Label Studio** (обязательно с обеими переменными, иначе данные уйдут в
+   `~/Library/Application Support/label-studio`):
+   `LABEL_STUDIO_BASE_DATA_DIR=data/labelstudio COLLECT_ANALYTICS=false .venv-labelstudio/bin/label-studio start --no-browser --port 8080`
+   и открыть <http://localhost:8080>.
+3. **Три аккаунта:** вы (разметчик 1), разметчик 2, арбитр (третий человек, решает споры). Все —
+   локальные, хранятся только в `data/labelstudio/`. Номер (user id) у человека один на весь
+   сервер Label Studio, во всех проектах одинаковый.
+4. **Независимость.** В бесплатной Label Studio Community **нет** настройки, которая скрывает ответы
+   разметчиков друг от друга, нет «overlap» и нет роли «разметчик» — это есть только в платных
+   версиях ([сравнение версий](https://labelstud.io/guide/label_studio_compare), проверено
+   2026-12-02). Поэтому (решение D13) независимость обеспечена **отдельными проектами**, а не
+   настройкой: у каждого разметчика свой проект с одинаковыми задачами. Каждый работает **только в
+   своём** проекте и не открывает чужой (в Community все проекты видны всем — это правило сессии,
+   его нужно назвать в отчёте как ограничение). Если кто-то ответит в чужом проекте, импорт
+   остановится с ошибкой и номером задачи.
+5. **Два проекта с одинаковыми задачами:** *Create Project* → `Radar v1 — A`, затем `Radar v1 — B`.
+   В каждом: *Settings → Labeling Interface → Code* → вставить содержимое
+   [annotation/label_config.xml](../annotation/label_config.xml) → *Save*; *Import* → JSON из шага 1
+   (один и тот же файл в оба проекта).
+6. **Разметка:** разметчик 1 — все задачи в проекте A, разметчик 2 — все задачи в проекте B, по
+   разделам выше. Арбитр в это время ничего не размечает.
+7. **Экспорт A и B:** в каждом проекте *Export → JSON* → сохранить в `data/labelstudio/export/`
+   как `A.json` и `B.json`.
+8. **Импорт A и B вместе** (одной командой):
+   `python -m radar.ingest.labelstudio_import data/labelstudio/export/A.json data/labelstudio/export/B.json --adjudicator <id арбитра>`
+   Id арбитра можно узнать позже из `completed_by` в его экспорте; на этом шаге он ещё ничего не
+   ответил, поэтому команду можно запустить и без `--adjudicator`.
+9. **Задачи для арбитра** — только расхождения:
+   `python -m radar.ingest.labelstudio_export --only-disagreements --dataset-version news-quotes-v1 --out data/processed/labelstudio_tasks_adj.json`
+   Проект `Radar v1 — adj` (тот же label_config), *Import* → этот файл. Арбитр размечает все задачи
+   в нём. Если расхождений нет, файл пустой и проект не нужен.
+10. **Экспорт арбитра:** *Export → JSON* → `data/labelstudio/export/adj.json`. Его user id — поле
+    `completed_by` у ответов в этом файле.
+11. **Итоговый импорт — все три файла одной командой** (порядок не важен):
+    `python -m radar.ingest.labelstudio_import data/labelstudio/export/A.json data/labelstudio/export/B.json data/labelstudio/export/adj.json --adjudicator <id арбитра>`
+    Экспорт арбитра отдельно, без A и B, импорт не примет (он стёр бы ответы разметчиков).
+12. **Согласие и гейт:**
+    `python -m radar.annotation_stats` (каппа, % согласия) и `python -m radar.gate`.
+
+**Пробный прогон на 21 новостной цитате** проверяет всю цепочку, но каппа на 21 примере ненадёжна —
+её **нельзя** приводить как результат. Один неверный ответ меняет её сильно, а если оба разметчика
+поставят всем постам один и тот же класс (что вероятно: это цитаты вербовщиков), каппа вообще не
+определена (`cohen_kappa` вернёт `null`), хотя согласие 100%.
+
 ## Метрики согласия
 
 После разметки: `python -m radar.annotation_stats` (каппа Коэна, % согласия, распределение по
