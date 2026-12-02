@@ -67,3 +67,50 @@ Per-language and per-source results are reported in Phase 7 anyway.
 Synthetic posts: train only; a synthetic post that is a duplicate of a real val/test post is
 dropped (`excluded`) so that paraphrases of test posts never train the model.
 Group assignment is per label (stratified) with a fixed seed (42).
+
+## D6. TF-IDF / training details (2026-12-02)
+
+* Texts are prepared like in dedup (`prepare()`): placeholders reduced to their kind. Otherwise the
+  model could memorise one account's hash instead of the wording.
+* Hyper-parameters (C, char n-gram range) are chosen on VALIDATION macro-F1, ties go to the simpler
+  setting. Probabilities are calibrated (sigmoid, 3-fold on train). The UNCERTAIN threshold is the
+  value in 0.40..0.95 with the best validation macro-F1 among those that still answer >= 80% of posts
+  (`min_coverage`). The test set is used once, at the end.
+* Real runs use only human-adjudicated `final_label`; the source `label` is trusted for synthetic rows only.
+* Smoke test (`experiments/smoke_*.yaml`) treats the 20 invented demo posts as "real" only so that
+  val/test are not empty. Its result file says `"data_kind": "synthetic_smoke_test"` and is written to
+  `data/processed/smoke_results/` (git-ignored). Those numbers are not quoted anywhere.
+* Results files hold aggregates and message ids only, never texts.
+
+## D7. Rules model (A) (2026-12-02)
+
+Six groups with weights (card handover 3.0, transfers 2.0, messenger 1.5, unrealistic pay 1.5,
+no employer 1.0, urgency 1.0), SUSPICIOUS at score >= 3.0, plus one negative group (warnings about
+scams, -2.5) added because a first sanity run showed "не передавайте карту" scored as recruitment.
+Patterns were written from the plan (section 7) and checked on the invented demo set only (a
+sanity test, not a measurement). Rules may be edited later only from TRAIN/VAL errors, never test.
+
+## D8. Vacancy collector: NOT written (2026-12-02)
+
+Checked 2026-12-02 (curl + search):
+
+| Source | Finding |
+|---|---|
+| hh.kz API | Anonymous request to `https://api.hh.kz/vacancies` returns **403 forbidden**. HeadHunter's official API ([dev.hh.ru](https://dev.hh.ru/)) needs a registered application and token. |
+| hh.kz terms | [Условия использования Сайтов](https://hh.kz/terms) exist; I could not read from them (in this session) whether collecting vacancies for a school research project is allowed, nor the API's own agreement. |
+| hh.kz robots.txt | [robots.txt](https://hh.kz/robots.txt) is served; its rules for `*` were not fully read, and it does not replace the terms. |
+| enbek.kz API | No official API or open-data page found. |
+| enbek.kz robots.txt | [robots.txt](https://enbek.kz/robots.txt) for `*` disallows `/*/search/*` and `/*/вакансии/*` (the vacancy pages). Scraping them would break it. |
+
+Conclusion: "explicitly allowed" is not established for either source, so **no collector is written**.
+(Telegram collector: also not written, no supervisor approval.)
+
+What the student must clarify (before Dec 13):
+1. hh.kz: register an application at dev.hh.ru and read the API agreement; ask hh.kz support (or the
+   supervisor does) whether non-commercial research use of vacancy texts is allowed, and whether
+   texts may be stored in a dataset.
+2. enbek.kz: ask the operator (Центр развития трудовых ресурсов) for open data or written
+   permission; check whether the vacancies are on data.egov.kz as open data.
+3. Fallback that needs no permission: copy a small number of public vacancies by hand into
+   `data/raw/TEMPLATE_news.csv` (`source_type=job_site`, URL of each vacancy); the validator and the
+   anonymizer already handle it. Realistically 300 by hand is a lot: decide with the supervisor.
