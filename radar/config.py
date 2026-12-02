@@ -1,6 +1,8 @@
 """Settings read from the environment (.env file).
 
-Only two settings exist for now:
+Secrets and paths come from the environment (.env); tunable parameters are constants at the bottom.
+
+Environment settings:
 - RADAR_SALT: secret used to hash identifiers. Lives only in .env, never in the repo.
 - RADAR_DB_PATH: where the SQLite file is stored.
 """
@@ -35,3 +37,10 @@ def get_db_path() -> Path:
     if not path.is_absolute():
         path = PROJECT_ROOT / path
     return path
+
+
+# ---------------------------------------------------------------- tunable parameters (not secret)
+
+# Near-duplicate detection (radar/nlp/dedup.py). Why these values: docs/DECISIONS.md, D2.
+DEDUP_SHINGLE_SIZE = 5  # characters per shingle
+DEDUP_THRESHOLD = 0.6  # Jaccard similarity at or above which two posts are "the same post"

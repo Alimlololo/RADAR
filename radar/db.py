@@ -7,7 +7,7 @@ There is deliberately no column for raw text.
 from datetime import UTC, datetime
 from pathlib import Path
 
-from sqlalchemy import Boolean, DateTime, Integer, String, Text, create_engine
+from sqlalchemy import Boolean, DateTime, Integer, String, Text, create_engine, inspect, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
@@ -44,6 +44,9 @@ class Message(Base):
     dataset_version: Mapped[str] = mapped_column(String(32), index=True)
     # SHA-256 of the anonymized text. Used to skip exact re-imports of the same post.
     content_hash: Mapped[str] = mapped_column(String(64), index=True)
+    # Messages that are exact or near duplicates share one cluster id (the smallest message id in
+    # the cluster). Filled by `python -m radar.nlp.dedup`; the train/val/test split uses it.
+    duplicate_cluster_id: Mapped[int | None] = mapped_column(Integer, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(UTC))
 
 
@@ -52,7 +55,22 @@ def make_engine(db_path: Path) -> Engine:
     db_path.parent.mkdir(parents=True, exist_ok=True)
     engine = create_engine(f"sqlite:///{db_path}")
     Base.metadata.create_all(engine)
+    _add_missing_columns(engine)
     return engine
+
+
+def _add_missing_columns(engine: Engine) -> None:
+    """Databases created by an older version lack newer columns: add them (no data is lost).
+
+    create_all() only creates missing TABLES, never missing columns. For a one-table project this
+    small helper is simpler than a migration tool.
+    """
+    existing = {col["name"] for col in inspect(engine).get_columns("messages")}
+    with engine.begin() as conn:
+        for column in Message.__table__.columns:
+            if column.name not in existing:
+                column_type = column.type.compile(engine.dialect)
+                conn.execute(text(f"ALTER TABLE messages ADD COLUMN {column.name} {column_type}"))
 
 
 def make_session_factory(engine: Engine) -> sessionmaker[Session]:
