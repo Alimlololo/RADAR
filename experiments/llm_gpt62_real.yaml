@@ -1,0 +1,11 @@
+# External LLM baseline (decision D14). Labels are made OUTSIDE Radar and read from a CSV.
+# Same seed and split as rules_real / tfidf_real -> the same real, human-labelled test set.
+# Results: experiments/results/llm_gpt62_real.json
+name: llm_gpt62_real
+model: llm
+seed: 42
+split: {train: 0.7, val: 0.15, test: 0.15}
+predictions: experiments/llm_baseline/Radar_AI_labels.csv
+model_attribution: "GPT-6.2 (as written in the received file; not verified)"
+prompt_file: null  # prompt was not recorded, see experiments/llm_baseline/README.md
+output_dir: experiments/results

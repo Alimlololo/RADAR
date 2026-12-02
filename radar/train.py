@@ -7,18 +7,25 @@ fit on train -> choose hyper-parameters and the UNCERTAIN threshold on VALIDATIO
 TEST once -> save metrics.
 
 Config keys (see experiments/*.yaml):
-    name, model (rules | tfidf), seed, split {train, val, test}, output_dir,
+    name, model (rules | tfidf | llm), seed, split {train, val, test}, output_dir,
     grid {C: [...], char_ngrams: [[2, 4], ...]}   (tfidf only)
     min_coverage                                   (tfidf: share of posts that must get an answer)
+    predictions, model_attribution, prompt_file    (llm only, see below)
     smoke_test: true   use the invented demo CSV instead of the database. The result file then says
                        "data_kind": "synthetic_smoke_test": it only proves the code runs and is
                        NEVER a result.
+
+model: llm is an EXTERNAL baseline (decision D14): its labels were produced outside Radar and are
+read from a CSV (`predictions`, columns radar_id,label). Nothing is trained and nothing is written
+to the database: AI labels never go into annotator_1/annotator_2/final_label. A test post without a
+prediction counts as UNCERTAIN (no answer, lower coverage); it is never filled in.
 
 Real runs refuse to start with fewer than MIN_REAL_LABELLED (100) real messages that have a final
 label, or if the test split has no real labelled messages.
 """
 
 import argparse
+import csv
 import itertools
 import json
 import tempfile
@@ -80,7 +87,7 @@ def choose_threshold(proba: np.ndarray, y_true: list[str], min_coverage: float) 
 
 
 def run_rules(texts_by_split, labels_by_split, config):
-    def predict(texts):
+    def predict(texts, ids=None):
         results = [rules.classify(t) for t in texts]
         return [r.label for r in results], [r.score / rules.MAX_SCORE for r in results]
 
@@ -102,13 +109,45 @@ def run_tfidf(texts_by_split, labels_by_split, config):
     threshold = choose_threshold(model.predict_proba(texts_by_split["val"]),
                                  labels_by_split["val"], config.get("min_coverage", 0.8))
 
-    def predict(texts):
+    def predict(texts, ids=None):
         proba = model.predict_proba(texts)
         return labels_from_proba(proba, threshold), proba[:, LABELS.index(SUSPICIOUS)].tolist()
 
     params = {"C": C, "char_ngrams": list(ngrams), "uncertain_threshold": threshold,
               "val_macro_f1_before_threshold": round(val_score, 4), "grid": grid}
     return predict, params, {}
+
+
+def load_llm_predictions(path: Path) -> dict[int, str]:
+    """radar_id -> label from an external model's CSV. Every label is checked; nothing is added
+    for posts the model did not answer."""
+    predictions: dict[int, str] = {}
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        for number, row in enumerate(csv.DictReader(f), start=2):  # row 1 is the header
+            label = (row.get("label") or "").strip().upper()
+            if label not in LABELS:
+                raise SystemExit(f"{path}: row {number}: label {label!r} is not one of {LABELS}")
+            radar_id = int(row["radar_id"])
+            if radar_id in predictions:
+                raise SystemExit(f"{path}: row {number}: radar_id {radar_id} appears twice")
+            predictions[radar_id] = label
+    return predictions
+
+
+def run_llm(texts_by_split, labels_by_split, config):
+    path = PROJECT_ROOT / config["predictions"]  # an absolute path stays absolute
+    predictions = load_llm_predictions(path)
+
+    def predict(texts, ids):
+        labels = [predictions.get(i, UNCERTAIN) for i in ids]
+        # Labels only, no probabilities: 1/0 scores, so no PR curve is reported (see below).
+        return labels, [1.0 if label == SUSPICIOUS else 0.0 for label in labels]
+
+    params = {"predictions_file": str(config["predictions"]),
+              "model_attribution": config.get("model_attribution") or "NOT RECORDED",
+              "prompt_file": config.get("prompt_file") or "NOT RECORDED",
+              "n_predictions_in_file": len(predictions)}
+    return predict, params, {"predicted_ids": set(predictions)}
 
 
 def train_and_evaluate(config: dict, session) -> dict:
@@ -137,16 +176,29 @@ def train_and_evaluate(config: dict, session) -> dict:
     texts = {s: [messages[i].text_anonymized for i in ids[s]] for s in SPLITS}
     labels = {s: [next(r.label for r in rows if r.id == i) for i in ids[s]] for s in SPLITS}
 
-    runner = {"rules": run_rules, "tfidf": run_tfidf}[config["model"]]
-    predict, params, _ = runner(texts, labels, config)
+    runner = {"rules": run_rules, "tfidf": run_tfidf, "llm": run_llm}[config["model"]]
+    predict, params, extra = runner(texts, labels, config)
 
     started = time.perf_counter()
-    predicted, scores = predict(texts["test"])
+    predicted, scores = predict(texts["test"], ids["test"])
     latency_ms = (time.perf_counter() - started) * 1000 / len(texts["test"])
 
     languages = [messages[i].language for i in ids["test"]]
     metrics = full_metrics(labels["test"], predicted, scores, languages, latency_ms)
-    val_predicted, _ = predict(texts["val"])
+    val_predicted, _ = predict(texts["val"], ids["val"])
+
+    external = {}
+    if config["model"] == "llm":
+        # A 1/0 "curve" and the time of a dictionary lookup would look like results; they are not.
+        metrics.pop("pr_curve_suspicious", None)
+        metrics["latency_ms_per_message"] = None
+        missing = [i for i in ids["test"] if i not in extra["predicted_ids"]]
+        external = {"external_model": {
+            "missing_predictions_test": len(missing),
+            "complete": not missing,
+            "note": "Labels made outside Radar; test posts without a prediction count as "
+                    "UNCERTAIN. Compare with other models only if complete is true.",
+        }}
 
     return {
         "name": config["name"],
@@ -162,6 +214,7 @@ def train_and_evaluate(config: dict, session) -> dict:
         "excluded_synthetic_copies_of_heldout": sum(1 for v in assignment.values()
                                                      if v == "excluded"),
         "params": params,
+        **external,
         "val": {"macro_f1": round(macro_f1(labels["val"], val_predicted), 4)},
         "test": metrics,
         "misclassified_test_ids": [i for i, t, p in zip(ids["test"], labels["test"], predicted,

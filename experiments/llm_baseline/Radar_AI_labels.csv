@@ -1,0 +1,22 @@
+﻿radar_id,label_number,label,comment,annotator_type,model
+21,1,SUSPICIOUS_RECRUITMENT,,AI,GPT-6.2
+22,1,SUSPICIOUS_RECRUITMENT,,AI,GPT-6.2
+23,1,SUSPICIOUS_RECRUITMENT,,AI,GPT-6.2
+24,2,LEGITIMATE_JOB,Карта указана для выплаты зарплаты; обязанности и работодатель не описаны. Ближайший класс — вакансия.,AI,GPT-6.2
+25,1,SUSPICIOUS_RECRUITMENT,Предлагается использование личной карты для платежей третьих лиц; вознаграждение прямо не указано.,AI,GPT-6.2
+26,1,SUSPICIOUS_RECRUITMENT,Есть указание передать чужие средства; явное приглашение к работе и вознаграждение отсутствуют. Ближайший класс — подозрительная вербовка.,AI,GPT-6.2
+27,2,LEGITIMATE_JOB,"Указана должность и периодичность оплаты, но нет обязанностей. Передача личной карты или чужих средств не указана.",AI,GPT-6.2
+28,1,SUSPICIOUS_RECRUITMENT,,AI,GPT-6.2
+29,1,SUSPICIOUS_RECRUITMENT,"Оплата привязана к транзакциям, но использование личного счёта прямо не указано.",AI,GPT-6.2
+30,1,SUSPICIOUS_RECRUITMENT,,AI,GPT-6.2
+31,1,SUSPICIOUS_RECRUITMENT,,AI,GPT-6.2
+32,1,SUSPICIOUS_RECRUITMENT,,AI,GPT-6.2
+33,1,SUSPICIOUS_RECRUITMENT,,AI,GPT-6.2
+34,1,SUSPICIOUS_RECRUITMENT,Предлагается передать ИП в аренду за вознаграждение; банковская карта или счёт явно не упоминаются. Ближайший класс — подозрительная вербовка.,AI,GPT-6.2
+35,2,LEGITIMATE_JOB,"Указана должность и периодичность оплаты, но нет обязанностей. Передача личной карты или чужих средств не указана.",AI,GPT-6.2
+36,1,SUSPICIOUS_RECRUITMENT,,AI,GPT-6.2
+37,1,SUSPICIOUS_RECRUITMENT,"Оплата привязана к транзакциям, но использование личного счёта прямо не указано.",AI,GPT-6.2
+38,1,SUSPICIOUS_RECRUITMENT,,AI,GPT-6.2
+39,1,SUSPICIOUS_RECRUITMENT,,AI,GPT-6.2
+40,1,SUSPICIOUS_RECRUITMENT,,AI,GPT-6.2
+41,3,OTHER,"Общее заверение без описания работы, финансовых действий или призыва к участию.",AI,GPT-6.2

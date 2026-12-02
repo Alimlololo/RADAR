@@ -249,3 +249,26 @@ Implementation (approved by the student, 2026-12-02):
 * `labelstudio_export --only-disagreements` builds the adjudicator's tasks.
 * Limitation to report: in Community every project is visible to every user, so "do not open the
   other project" is still a session rule; the import only catches answers given in the wrong project.
+
+## D14. External LLM baseline "GPT-6.2" (2026-12-02)
+
+The student received labels for the 21 news quotes made by an LLM (file says `GPT-6.2`).
+Decision: keep them as a **fourth, external baseline**, never as annotation.
+
+* Stored as received in `experiments/llm_baseline/` (CSV committed: ids + labels; JSON with
+  anonymized texts git-ignored). Attribution kept as written; not verified.
+* Never imported into `annotator_1` / `annotator_2` / `final_label`; the human annotation
+  workflow (D13) is unchanged.
+* `radar.train` got `model: llm`: it reads `radar_id,label` from a CSV and evaluates it on the
+  same seed/split test set as rules and TF-IDF, with the same metrics. It trains nothing and writes
+  nothing to the database. Missing predictions count as UNCERTAIN and are reported
+  (`external_model.complete`); no PR curve and no latency (labels only). Tests in
+  `tests/test_train.py`.
+* No GPT metrics exist: there is no human-labelled test set (real run refuses below 100 labels).
+  The prompt was not recorded, so the received run is not reproducible; a valid run needs the
+  prompt written down first (method in `experiments/llm_baseline/README.md`).
+* Qualitative analysis of the 4 disagreements (24, 27, 35, 41) and the source-leakage plan:
+  `experiments/llm_baseline/README.md`.
+* Open, needs the supervisor: sending (anonymized) posts to an external service contradicts
+  "offline, no paid APIs" in the brief.
+

@@ -69,3 +69,64 @@ def test_real_run_needs_100_real_labelled(session):
     session.commit()
     with pytest.raises(SystemExit, match="Only 99 real .* at least 100"):
         train_and_evaluate({"name": "x", "model": "rules"}, session)
+
+
+# ---------------------------------------------------------------- external LLM baseline (D14)
+
+
+def _write_predictions(path, rows):
+    path.write_text("radar_id,label\n" + "".join(f"{i},{label}\n" for i, label in rows),
+                    encoding="utf-8")
+
+
+def test_llm_baseline_missing_predictions_are_not_filled_in(tmp_path):
+    from sqlalchemy import select
+
+    from radar.db import Message
+    predictions = tmp_path / "preds.csv"
+    _write_predictions(predictions, [(i, S) for i in range(1, 11)])  # half of the 20 demo posts
+    config = {"name": "t_llm", "model": "llm", "smoke_test": True, "seed": 1,
+              "split": {"train": 0.5, "val": 0.25, "test": 0.25},
+              "predictions": str(predictions), "model_attribution": "test-model"}
+    session = open_session(True)
+    before = [(m.annotator_1, m.annotator_2, m.final_label)
+              for m in session.scalars(select(Message).order_by(Message.id))]
+    result = train_and_evaluate(config, session)
+    after = [(m.annotator_1, m.annotator_2, m.final_label)
+             for m in session.scalars(select(Message).order_by(Message.id))]
+    session.close()
+
+    assert before == after  # AI labels never reach the human annotation fields
+    assert result["params"]["model_attribution"] == "test-model"
+    assert result["params"]["prompt_file"] == "NOT RECORDED"
+    missing = result["external_model"]["missing_predictions_test"]
+    assert result["external_model"]["complete"] is (missing == 0)
+    counts = result["test"]["confusion_matrix"]["counts"]
+    assert sum(row["UNCERTAIN"] for row in counts.values()) == missing
+    assert "pr_curve_suspicious" not in result["test"]
+    assert result["test"]["latency_ms_per_message"] is None
+    json.dumps(result)
+
+
+def test_llm_predictions_file_is_checked(tmp_path):
+    from radar.train import load_llm_predictions
+    bad = tmp_path / "bad.csv"
+    _write_predictions(bad, [(1, "SPAM")])
+    with pytest.raises(SystemExit, match="not one of"):
+        load_llm_predictions(bad)
+    twice = tmp_path / "twice.csv"
+    _write_predictions(twice, [(1, S), (1, L)])
+    with pytest.raises(SystemExit, match="appears twice"):
+        load_llm_predictions(twice)
+    ok = tmp_path / "ok.csv"
+    ok.write_text("﻿radar_id,label,comment\n7,other,x\n", encoding="utf-8")  # Excel BOM
+    assert load_llm_predictions(ok) == {7: OT}
+
+
+def test_real_gpt_file_has_valid_labels():
+    from radar.config import PROJECT_ROOT
+    from radar.train import load_llm_predictions
+    path = PROJECT_ROOT / "experiments" / "llm_baseline" / "Radar_AI_labels.csv"
+    if not path.exists():
+        pytest.skip("GPT predictions file not present")
+    assert len(load_llm_predictions(path)) == 21
