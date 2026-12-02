@@ -1,0 +1,7 @@
+# Code check on the invented demo posts. The result file says "synthetic_smoke_test": not a result.
+name: smoke_rules
+model: rules
+smoke_test: true
+seed: 42
+split: {train: 0.4, val: 0.3, test: 0.3}
+output_dir: data/processed/smoke_results

@@ -1,0 +1,9 @@
+# Code check on the invented demo posts. The result file says "synthetic_smoke_test": not a result.
+name: smoke_tfidf
+model: tfidf
+smoke_test: true
+seed: 42
+split: {train: 0.5, val: 0.25, test: 0.25}
+min_coverage: 0.5
+grid: {C: [1, 4], char_ngrams: [[2, 4]]}
+output_dir: data/processed/smoke_results

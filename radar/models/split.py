@@ -45,10 +45,12 @@ class Row:
 
 
 def load_rows(session: Session) -> list[Row]:
+    """Real messages are used only with a human-adjudicated final_label. The `label` column is
+    the label that came with the source (not verified), so it counts for synthetic rows only."""
     messages = session.scalars(select(Message).order_by(Message.id)).all()
     return [
         Row(m.id, m.duplicate_cluster_id if m.duplicate_cluster_id is not None else m.id,
-            m.source_id, m.final_label or m.label, m.is_synthetic)
+            m.source_id, m.final_label or (m.label if m.is_synthetic else None), m.is_synthetic)
         for m in messages
     ]
 

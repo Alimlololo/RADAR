@@ -1,0 +1,6 @@
+# Real run (needs the annotated real dataset). Results: experiments/results/rules_real.json
+name: rules_real
+model: rules
+seed: 42
+split: {train: 0.7, val: 0.15, test: 0.15}
+output_dir: experiments/results
