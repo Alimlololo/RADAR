@@ -58,9 +58,21 @@ def test_duplicate_url_text_and_near_copy():
             good(source_url="https://news.example.kz/a/3"),
             good(text=good()["text"] + "!", source_url="https://news.example.kz/a/4")]
     problems = validate_rows(rows, TODAY)
-    assert "row 3: same source_url as row 2" in problems
+    assert not any(p.startswith("row 3:") for p in problems)  # other quote, same article: fine
     assert "row 4: same text as row 2" in problems
     assert any(p.startswith("row 5: near-copy of row 2") for p in problems)
+
+
+def test_several_different_quotes_from_one_article_are_fine():
+    other = "Совсем другая цитата: открой счёт на себя и получай процент с оборота"
+    rows = [good(), good(text=other)]
+    assert validate_rows(rows, TODAY) == []
+
+
+def test_same_quote_from_same_article_is_an_error():
+    rows = [good(), good(source_url="https://news.example.kz/a/1/")]  # trailing slash: same URL
+    problems = validate_rows(rows, TODAY)
+    assert "row 3: same source_url and same text as row 2" in problems
 
 
 def test_template_csv_imports_through_anonymizer_and_url_is_only_a_hash(

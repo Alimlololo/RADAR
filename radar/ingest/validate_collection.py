@@ -8,8 +8,11 @@ Columns: text, source_url, date, source_type, language
   language     ru, kk or mixed (may stay empty: it is then detected automatically)
 
 Reports every problem with its row number (row 1 = header): empty text or URL, URL that does not
-start with http(s)://, wrong date, unknown source_type/language, the same URL twice, the same
-text twice, and a near-copy of another row. Exit code 1 if anything is wrong.
+start with http(s)://, wrong date, unknown source_type/language, the same quote from the same URL
+twice, the same text twice, and a near-copy of another row. Exit code 1 if anything is wrong.
+
+One article often quotes 3-4 different recruitment messages, so the same source_url in several rows
+is fine. Only the pair (same URL + same normalized text) is a duplicate (docs/DECISIONS.md, D12).
 
 Command line:
     python -m radar.ingest.validate_collection data/raw/my_news.csv
@@ -37,7 +40,7 @@ def validate_rows(rows: list[dict], today: date | None = None) -> list[str]:
     """Return a list of problems (empty list = file is fine). Row numbers start at 2."""
     today = today or date.today()
     problems: list[str] = []
-    seen_urls: dict[str, int] = {}
+    seen_url_text: dict[tuple[str, str], int] = {}  # (url, normalized text) -> first row
     seen_texts: dict[str, int] = {}
 
     for number, row in enumerate(rows, start=2):
@@ -52,10 +55,12 @@ def validate_rows(rows: list[dict], today: date | None = None) -> list[str]:
             parsed = urlparse(url)
             if parsed.scheme not in ("http", "https") or not parsed.netloc:
                 problems.append(f"row {number}: source_url {url!r} is not an http(s) link")
-            key = url.rstrip("/").lower()
-            if key in seen_urls:
-                problems.append(f"row {number}: same source_url as row {seen_urls[key]}")
-            seen_urls.setdefault(key, number)
+            if text:
+                key = (url.rstrip("/").lower(), prepare(text))
+                if key in seen_url_text:
+                    problems.append(f"row {number}: same source_url and same text as row "
+                                    f"{seen_url_text[key]}")
+                seen_url_text.setdefault(key, number)
 
         raw_date = (row.get("date") or "").strip()
         try:
