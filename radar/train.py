@@ -14,7 +14,8 @@ Config keys (see experiments/*.yaml):
                        "data_kind": "synthetic_smoke_test": it only proves the code runs and is
                        NEVER a result.
 
-Real runs refuse to start if the test split has no real labelled messages.
+Real runs refuse to start with fewer than MIN_REAL_LABELLED (100) real messages that have a final
+label, or if the test split has no real labelled messages.
 """
 
 import argparse
@@ -42,6 +43,9 @@ from radar.nlp.dedup import assign_clusters
 DEMO_CSV = PROJECT_ROOT / "data" / "synthetic" / "demo_posts.csv"
 SMOKE_SALT = "smoke-test-salt-not-secret-0123456789"  # demo data only
 SUSPICIOUS = "SUSPICIOUS_RECRUITMENT"
+# Real runs start only from this many real messages with a final (human) label. With fewer,
+# the test split holds a handful of posts and every number is noise.
+MIN_REAL_LABELLED = 100
 
 
 def open_session(smoke_test: bool):
@@ -113,6 +117,11 @@ def train_and_evaluate(config: dict, session) -> dict:
     rows = load_rows(session)
     if smoke:  # pretend the demo posts are real, only so that val/test are not empty
         rows = [replace(r, is_synthetic=False) for r in rows]
+    real_labelled = sum(1 for r in rows if r.label and not r.is_synthetic)
+    if not smoke and real_labelled < MIN_REAL_LABELLED:
+        raise SystemExit(f"Only {real_labelled} real messages have a final label; real runs need "
+                         f"at least {MIN_REAL_LABELLED}. Annotate more first "
+                         "(python -m radar.gate shows the counts).")
     fractions = config.get("split", {"train": 0.7, "val": 0.15, "test": 0.15})
     assignment = make_split(rows, seed=config.get("seed", 42), fractions=fractions)
     check_split(rows, assignment)

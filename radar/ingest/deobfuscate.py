@@ -24,7 +24,7 @@ import unicodedata
 INVISIBLE_RE = re.compile("[​‌⁠﻿­]")
 # Zero-width JOINER is also used inside emoji (family emoji), so it is removed only between
 # letters/digits.
-ZWJ_BETWEEN_ALNUM_RE = re.compile("(?<=\w)‍(?=\w)")
+ZWJ_BETWEEN_ALNUM_RE = re.compile(r"(?<=\w)‍(?=\w)")
 # Keycap emoji: "8️⃣" = "8" + VARIATION SELECTOR-16 + COMBINING ENCLOSING KEYCAP
 KEYCAP_RE = re.compile("([0-9#*])️?⃣")
 

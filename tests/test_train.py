@@ -56,5 +56,16 @@ def test_real_run_refuses_without_real_data(session, anonymizer, monkeypatch):
     from radar.ingest.csv_importer import import_csv
     from tests.conftest import DEMO_CSV
     import_csv(DEMO_CSV, session, anonymizer, dataset_version="demo")  # synthetic only
-    with pytest.raises(SystemExit, match="[Nn]o real|empty"):
+    with pytest.raises(SystemExit, match="Only 0 real|[Nn]o real|empty"):
+        train_and_evaluate({"name": "x", "model": "rules"}, session)
+
+
+def test_real_run_needs_100_real_labelled(session):
+    from radar.db import Message
+    for i in range(99):
+        session.add(Message(text_anonymized=f"post {i}", language="ru", source_type="news",
+                            source_id=f"SRC_{i}", is_synthetic=False, dataset_version="t",
+                            content_hash=f"h{i}", final_label="LEGITIMATE_JOB"))
+    session.commit()
+    with pytest.raises(SystemExit, match="Only 99 real .* at least 100"):
         train_and_evaluate({"name": "x", "model": "rules"}, session)
