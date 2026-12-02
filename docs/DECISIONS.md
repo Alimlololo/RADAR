@@ -272,3 +272,26 @@ Decision: keep them as a **fourth, external baseline**, never as annotation.
 * Open, needs the supervisor: sending (anonymized) posts to an external service contradicts
   "offline, no paid APIs" in the brief.
 
+
+## D15. Shortcut baselines for source leakage: `model: length` and `model: source` (2026-12-02)
+
+Our classes come from different places (suspicious: short news quotes; legitimate: long job-site
+vacancies, D9/D12), so a model may learn the source instead of the meaning. Two deliberately
+"stupid" models check this (`radar/models/shortcuts.py`):
+
+* `length`: one threshold on the number of characters; each side predicts the most frequent TRAIN
+  class on that side; the threshold is chosen on VALIDATION macro-F1 (ties -> smaller threshold).
+* `source`: each `source_type` predicts its most frequent TRAIN class; an unseen source type gets
+  the overall TRAIN majority. Ties between classes are broken alphabetically (deterministic).
+
+Configs `experiments/length_real.yaml` and `experiments/source_real.yaml` use the same seed (42) and
+split as `rules_real` / `tfidf_real`, so all models are measured on the same human-labelled test
+set. Like every real run they refuse to start below 100 human labels; nothing has been measured.
+Checked only on the invented demo set (smoke test; the demo set has one source type, `synthetic`,
+so the source model gives one answer there by design).
+
+How to read the result (decided now, before any data): if a shortcut model's macro-F1 is close to
+TF-IDF's, i.e. their bootstrap 95% CIs overlap, the dataset is separable by source, and the TF-IDF
+(and later transformer) score must be reported as possibly inflated by source, not as text
+understanding. Then the cross-source test from `experiments/llm_baseline/README.md` becomes
+necessary (suspicious posts from Telegram, not news, in the test set).

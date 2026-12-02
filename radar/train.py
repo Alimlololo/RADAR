@@ -7,13 +7,17 @@ fit on train -> choose hyper-parameters and the UNCERTAIN threshold on VALIDATIO
 TEST once -> save metrics.
 
 Config keys (see experiments/*.yaml):
-    name, model (rules | tfidf | llm), seed, split {train, val, test}, output_dir,
+    name, model (rules | tfidf | llm | length | source), seed, split {train, val, test}, output_dir,
     grid {C: [...], char_ngrams: [[2, 4], ...]}   (tfidf only)
     min_coverage                                   (tfidf: share of posts that must get an answer)
     predictions, model_attribution, prompt_file    (llm only, see below)
     smoke_test: true   use the invented demo CSV instead of the database. The result file then says
                        "data_kind": "synthetic_smoke_test": it only proves the code runs and is
                        NEVER a result.
+
+model: length / source are shortcut baselines (decision D15, radar/models/shortcuts.py): they
+look only at the text length or only at source_type. If they score close to TF-IDF, the dataset
+is separable by source.
 
 model: llm is an EXTERNAL baseline (decision D14): its labels were produced outside Radar and are
 read from a CSV (`predictions`, columns radar_id,label). Nothing is trained and nothing is written
@@ -43,6 +47,7 @@ from radar.ingest.anonymizer import Anonymizer
 from radar.ingest.csv_importer import import_csv
 from radar.models import rules
 from radar.models.metrics import UNCERTAIN, full_metrics, macro_f1
+from radar.models.shortcuts import LengthModel, SourceModel
 from radar.models.split import SPLITS, check_split, load_rows, make_split
 from radar.models.tfidf import TfidfModel
 from radar.nlp.dedup import assign_clusters
@@ -86,7 +91,7 @@ def choose_threshold(proba: np.ndarray, y_true: list[str], min_coverage: float) 
     return best_threshold
 
 
-def run_rules(texts_by_split, labels_by_split, config):
+def run_rules(texts_by_split, labels_by_split, config, data=None):
     def predict(texts, ids=None):
         results = [rules.classify(t) for t in texts]
         return [r.label for r in results], [r.score / rules.MAX_SCORE for r in results]
@@ -94,7 +99,7 @@ def run_rules(texts_by_split, labels_by_split, config):
     return predict, {"suspicious_score_threshold": rules.SUSPICIOUS_SCORE}, {}
 
 
-def run_tfidf(texts_by_split, labels_by_split, config):
+def run_tfidf(texts_by_split, labels_by_split, config, data=None):
     grid = config.get("grid", {"C": [0.5, 2, 8], "char_ngrams": [[2, 4], [2, 5]]})
     seed = config.get("seed", 42)
     best = None
@@ -134,7 +139,7 @@ def load_llm_predictions(path: Path) -> dict[int, str]:
     return predictions
 
 
-def run_llm(texts_by_split, labels_by_split, config):
+def run_llm(texts_by_split, labels_by_split, config, data=None):
     path = PROJECT_ROOT / config["predictions"]  # an absolute path stays absolute
     predictions = load_llm_predictions(path)
 
@@ -148,6 +153,35 @@ def run_llm(texts_by_split, labels_by_split, config):
               "prompt_file": config.get("prompt_file") or "NOT RECORDED",
               "n_predictions_in_file": len(predictions)}
     return predict, params, {"predicted_ids": set(predictions)}
+
+
+def run_length(texts_by_split, labels_by_split, config, data=None):
+    def lengths(texts):
+        return [len(t) for t in texts]
+
+    model = LengthModel().fit(lengths(texts_by_split["train"]), labels_by_split["train"],
+                              lengths(texts_by_split["val"]), labels_by_split["val"])
+
+    def predict(texts, ids=None):
+        return model.predict(lengths(texts)), model.suspicious_scores(lengths(texts))
+
+    params = {"threshold_chars": model.threshold, "shorter_than_threshold": model.short_label,
+              "threshold_or_longer": model.long_label,
+              "val_macro_f1": round(model.val_macro_f1, 4)}
+    return predict, params, {}
+
+
+def run_source(texts_by_split, labels_by_split, config, data):
+    source_of = data["source_type"]  # message id -> source_type
+    model = SourceModel().fit([source_of[i] for i in data["ids"]["train"]],
+                              labels_by_split["train"])
+
+    def predict(texts, ids):
+        sources = [source_of[i] for i in ids]
+        return model.predict(sources), model.suspicious_scores(sources)
+
+    params = {"label_of_source_type": model.label_of, "unseen_source_type": model.fallback}
+    return predict, params, {}
 
 
 def train_and_evaluate(config: dict, session) -> dict:
@@ -176,8 +210,10 @@ def train_and_evaluate(config: dict, session) -> dict:
     texts = {s: [messages[i].text_anonymized for i in ids[s]] for s in SPLITS}
     labels = {s: [next(r.label for r in rows if r.id == i) for i in ids[s]] for s in SPLITS}
 
-    runner = {"rules": run_rules, "tfidf": run_tfidf, "llm": run_llm}[config["model"]]
-    predict, params, extra = runner(texts, labels, config)
+    runners = {"rules": run_rules, "tfidf": run_tfidf, "llm": run_llm,
+               "length": run_length, "source": run_source}
+    data = {"ids": ids, "source_type": {i: messages[i].source_type for s in SPLITS for i in ids[s]}}
+    predict, params, extra = runners[config["model"]](texts, labels, config, data)
 
     started = time.perf_counter()
     predicted, scores = predict(texts["test"], ids["test"])

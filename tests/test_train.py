@@ -38,7 +38,7 @@ def test_uncertain_threshold():
     assert choose_threshold(proba, y_true, min_coverage=0.8) > 0.44
 
 
-@pytest.mark.parametrize("model", ["rules", "tfidf"])
+@pytest.mark.parametrize("model", ["rules", "tfidf", "length", "source"])
 def test_smoke_run_is_marked_and_split_is_clean(model):
     config = {"name": f"t_{model}", "model": model, "smoke_test": True, "seed": 1,
               "split": {"train": 0.5, "val": 0.25, "test": 0.25}, "min_coverage": 0.5,

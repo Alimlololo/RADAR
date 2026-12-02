@@ -1,0 +1,9 @@
+# Shortcut baseline (decision D15): predicts the most frequent TRAIN class of the post's
+# source_type, ignoring the text. Same seed and split as rules_real / tfidf_real.
+# If it scores close to TF-IDF, the dataset is separable by source.
+# Results: experiments/results/source_real.json
+name: source_real
+model: source
+seed: 42
+split: {train: 0.7, val: 0.15, test: 0.15}
+output_dir: experiments/results
