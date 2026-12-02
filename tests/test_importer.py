@@ -87,3 +87,27 @@ def test_missing_text_column(session, anonymizer, tmp_path):
     path = write_csv(tmp_path / "x.csv", [{"body": "пост"}])
     with pytest.raises(ImportRowError, match="text"):
         import_csv(path, session, anonymizer, dataset_version="t")
+
+
+def test_masked_contacts_do_not_reach_the_database_file(session, anonymizer, db_path, tmp_path):
+    """Same raw-bytes check, but every contact is disguised (ru / kk / mixed)."""
+    rows = [
+        {"text": "Пиши @ zhanna_masked1 срочно"},
+        {"text": "Пиши t . me / zhanna_masked2 срочно"},
+        {"text": "Пиши @іvаn_mаsked3 срочно"},                       # Cyrillic look-alikes
+        {"text": "Пиши @zha​nna_masked4 срочно"},                # zero-width space
+        {"text": "Звони 8.777.555.44.33 сегодня"},
+        {"text": "Звони восемь семь ноль один девять восемь семь шесть пять четыре три"},
+        {"text": "Жазыңыз: сегіз жеті жеті жеті бес бес бес төрт төрт үш үш"},
+        {"text": "Жұмыс бар, жаз masked5 (at) mail (dot) ru"},
+        {"text": "Карта 5169.1234.5678.9012 керек"},
+        {"text": "Сайт: masked6 . kz деп жаз"},
+    ]
+    import_csv(write_csv(tmp_path / "masked.csv", rows), session, anonymizer,
+               dataset_version="t", default_source_type="news")
+    session.close()
+    raw = db_path.read_bytes()
+    for secret in ["zhanna_masked", "ivan_masked", "іvаn", "8.777", "777 555", "7775554433",
+                   "восемь семь ноль", "сегіз жеті", "87019876543", "87775554433",
+                   "5169", "masked5", "masked6", "mail (dot)", "t . me", "@ z"]:
+        assert secret.encode("utf-8") not in raw, secret

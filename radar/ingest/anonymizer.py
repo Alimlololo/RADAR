@@ -24,6 +24,8 @@ import sys
 import unicodedata
 from dataclasses import dataclass, field
 
+from radar.ingest.deobfuscate import reveal_contacts
+
 # Placeholder kinds that can appear in anonymized text.
 KINDS = ("HANDLE", "BOT", "PHONE", "CARD", "LINK", "EMAIL", "NUM")
 
@@ -147,6 +149,8 @@ class Anonymizer:
     def anonymize(self, text: str) -> AnonymizationResult:
         # NFC: "й" typed as "и" + combining breve becomes one character. Kazakh letters stay.
         text = unicodedata.normalize("NFC", text)
+        # Undo disguises like "@ ivan", "t . me / ivan", "восемь семь ноль…" (still in memory).
+        text = reveal_contacts(text)
 
         text = EMAIL_RE.sub(lambda m: self._placeholder("EMAIL", m.group(0).lower()), text)
         text = TME_RE.sub(self._replace_tme, text)
