@@ -14,7 +14,8 @@ text twice, and a near-copy of another row. Exit code 1 if anything is wrong.
 Command line:
     python -m radar.ingest.validate_collection data/raw/my_news.csv
 Then import (same anonymizer as everything else):
-    python -m radar.ingest.csv_importer data/raw/my_news.csv --source-type news \n        --dataset-version real-v1
+    python -m radar.ingest.csv_importer data/raw/my_news.csv --source-type news
+        --dataset-version real-v1
 """
 
 import argparse
