@@ -121,13 +121,31 @@ def row_to_message(
     )
 
 
+def add_if_new(session: Session, message: Message, seen: set[tuple[str, str]]) -> bool:
+    """Add `message` to the session unless the same text from the same source is already there
+    (in the database, or earlier in this import: `seen`). Returns True if it was added.
+    Also used by the hh.kz loader (radar/ingest/hh_loader.py)."""
+    key = (message.content_hash, message.source_id)
+    already_in_db = session.scalar(
+        select(Message.id).where(
+            Message.content_hash == message.content_hash,
+            Message.source_id == message.source_id,
+        )
+    )
+    if key in seen or already_in_db:
+        return False
+    seen.add(key)
+    session.add(message)
+    return True
+
+
 def import_csv(
     csv_path: Path, session: Session, anonymizer: Anonymizer, dataset_version: str,
     default_source_type: str = "synthetic",
 ) -> ImportReport:
     """Import every row of `csv_path`. All-or-nothing: if one row is invalid, nothing is saved."""
     report = ImportReport()
-    seen_hashes: set[tuple[str, str]] = set()
+    seen: set[tuple[str, str]] = set()
 
     # utf-8-sig also accepts CSV files saved by Excel (they start with an invisible BOM).
     with open(csv_path, encoding="utf-8-sig", newline="") as f:
@@ -142,20 +160,10 @@ def import_csv(
                 report.skipped_empty += 1
                 continue
 
-            key = (message.content_hash, message.source_id)
-            already_in_db = session.scalar(
-                select(Message.id).where(
-                    Message.content_hash == message.content_hash,
-                    Message.source_id == message.source_id,
-                )
-            )
-            if key in seen_hashes or already_in_db:
+            if add_if_new(session, message, seen):
+                report.inserted += 1
+            else:
                 report.skipped_duplicates += 1
-                continue
-
-            seen_hashes.add(key)
-            session.add(message)
-            report.inserted += 1
 
     session.commit()
     return report

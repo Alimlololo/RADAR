@@ -39,6 +39,23 @@ def get_db_path() -> Path:
     return path
 
 
+def get_hh_credentials() -> tuple[str, str]:
+    """Return (application token, User-Agent) for the official hh.kz API, from .env.
+
+    The token comes from registering an application at https://dev.hh.ru (client_credentials).
+    HeadHunter requires every client to send a User-Agent "AppName/version (contact email)".
+    """
+    token = os.environ.get("HH_APP_TOKEN", "").strip()
+    user_agent = os.environ.get("HH_USER_AGENT", "").strip()
+    if not token or not user_agent or "example.com" in user_agent:
+        raise RuntimeError(
+            "HH_APP_TOKEN and HH_USER_AGENT must be set in .env. Register an application at "
+            "https://dev.hh.ru, read the API terms, get an application token, and set "
+            "HH_USER_AGENT to 'AppName/1.0 (your contact email)'. See docs/DECISIONS.md, D9."
+        )
+    return token, user_agent
+
+
 # ---------------------------------------------------------------- tunable parameters (not secret)
 
 # Near-duplicate detection (radar/nlp/dedup.py). Why these values: docs/DECISIONS.md, D2.
