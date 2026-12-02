@@ -5,6 +5,8 @@ The raw text never reaches the database: each row is anonymized right after it i
 CSV columns (only `text` is required):
     text, label, source_type, source, source_url, timestamp, language, is_synthetic,
     annotator_1, annotator_2, final_label
+    (the manual-collection template data/raw/TEMPLATE_news.csv uses `date` instead of `timestamp`
+    and has no `source`: the site of source_url becomes the source)
 
     source      real channel / site name   -> stored only as a pseudonym (SRC_xxxxxxxx)
     source_url  link to the original post  -> stored only as a salted hash
@@ -23,6 +25,7 @@ import sys
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import urlparse
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -65,6 +68,11 @@ def _parse_timestamp(value: str | None, row_number: int) -> datetime | None:
         raise ImportRowError(f"row {row_number}: timestamp {value!r} is not ISO format") from err
 
 
+def site_of(url: str) -> str:
+    """"https://www.news.kz/a/1" -> "news.kz" (empty string if there is no URL)."""
+    return urlparse(url).netloc.lower().removeprefix("www.") if url else ""
+
+
 def row_to_message(
     row: dict, row_number: int, anonymizer: Anonymizer, default_source_type: str,
     dataset_version: str,
@@ -91,8 +99,9 @@ def row_to_message(
     if language not in LANGUAGES:
         raise ImportRowError(f"row {row_number}: language={language!r} not in {LANGUAGES}")
 
-    source_name = (row.get("source") or "unknown").strip()
     source_url = (row.get("source_url") or "").strip()
+    # No "source" column (manual collection template): the site of the URL is the source.
+    source_name = (row.get("source") or "").strip() or site_of(source_url) or "unknown"
 
     return Message(
         text_anonymized=text,
@@ -101,7 +110,7 @@ def row_to_message(
         source_type=source_type,
         source_id=anonymizer.pseudonym("SRC", source_name),
         source_url_hash=anonymizer.hash_value("URL", source_url, length=16) if source_url else None,
-        timestamp=_parse_timestamp(row.get("timestamp"), row_number),
+        timestamp=_parse_timestamp(row.get("timestamp") or row.get("date"), row_number),
         is_synthetic=is_synthetic,
         is_simulated=False,
         annotator_1=_clean_label(row.get("annotator_1"), row_number, "annotator_1"),

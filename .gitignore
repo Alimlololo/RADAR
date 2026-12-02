@@ -15,6 +15,7 @@ data/processed/*
 !data/processed/.gitkeep
 data/raw/*
 !data/raw/.gitkeep
+!data/raw/TEMPLATE_news.csv
 data/labelstudio/
 *.db
 *.sqlite
