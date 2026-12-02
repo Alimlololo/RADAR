@@ -10,6 +10,7 @@ Rules:
   * final_label = their common answer if they agree; if they disagree, the adjudicator's answer
     (--adjudicator USER_ID); if there is no adjudicator answer yet, final_label stays empty.
   * Skipped (cancelled) annotations are ignored. If one person answered twice, the last one counts.
+  * Tasks without any answer are ignored (their labels in the database stay as they are).
 
 Command line:
     python -m radar.ingest.labelstudio_import data/labelstudio/export/export.json --adjudicator 3
@@ -52,7 +53,10 @@ def parse_export(tasks: list[dict], adjudicator: int | None = None) -> dict[int,
             label = _chosen_label(annotation)
             if label:
                 per_user[_user_id(annotation)] = label  # the last answer of a person wins
-        answers[radar_id] = per_user
+        # A task nobody has answered yet is left out, so that exporting a half-done project
+        # never wipes labels that are already in the database.
+        if per_user:
+            answers[radar_id] = per_user
 
     annotators = sorted({u for per_user in answers.values() for u in per_user if u != adjudicator})
     if len(annotators) > 2:

@@ -1,10 +1,13 @@
 """Export anonymized messages as Label Studio tasks (JSON).
 
 Only the anonymized text goes to Label Studio. Annotators never see real handles or phones.
+They also do not see where a post came from (source_type, origin label): the class is decided
+from the text alone (docs/LABELING_GUIDE.md), and "job_site" next to a post would push towards
+LEGITIMATE_JOB.
 
 Command line:
     python -m radar.ingest.labelstudio_export --out data/processed/labelstudio_tasks.json
-    python -m radar.ingest.labelstudio_export --only-unlabelled --dataset-version v1
+    python -m radar.ingest.labelstudio_export --only-unlabelled --real-only --dataset-version v1
 
 Then in Label Studio: Project -> Import -> upload the JSON file.
 """
@@ -21,12 +24,14 @@ from radar.db import Message, make_engine, make_session_factory
 
 
 def build_tasks(session: Session, dataset_version: str | None = None,
-                only_unlabelled: bool = False) -> list[dict]:
+                only_unlabelled: bool = False, real_only: bool = False) -> list[dict]:
     query = select(Message).order_by(Message.id)
     if dataset_version:
         query = query.where(Message.dataset_version == dataset_version)
     if only_unlabelled:
         query = query.where(Message.final_label.is_(None))
+    if real_only:  # synthetic posts are not annotated by people
+        query = query.where(Message.is_synthetic.is_(False))
 
     return [
         {
@@ -34,7 +39,6 @@ def build_tasks(session: Session, dataset_version: str | None = None,
                 "radar_id": m.id,  # used to bring the annotations back into SQLite (Phase 2)
                 "text_anonymized": m.text_anonymized,
                 "language": m.language,
-                "source_type": m.source_type,
             }
         }
         for m in session.scalars(query)
@@ -46,10 +50,11 @@ def main() -> None:
     parser.add_argument("--out", type=Path, default=Path("data/processed/labelstudio_tasks.json"))
     parser.add_argument("--dataset-version")
     parser.add_argument("--only-unlabelled", action="store_true")
+    parser.add_argument("--real-only", action="store_true", help="leave out synthetic posts")
     args = parser.parse_args()
 
     session = make_session_factory(make_engine(get_db_path()))()
-    tasks = build_tasks(session, args.dataset_version, args.only_unlabelled)
+    tasks = build_tasks(session, args.dataset_version, args.only_unlabelled, args.real_only)
     session.close()
 
     args.out.parent.mkdir(parents=True, exist_ok=True)

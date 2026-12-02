@@ -86,3 +86,17 @@ def test_import_and_stats_roundtrip(session):
     assert stats["class_distribution_final"] == {S: 6, L: 5, OT: 4}
     assert stats["language_distribution_final"] == {"ru": 15}
     assert stats["annotator_confusion"][S][L] == 1
+
+
+def test_unanswered_tasks_do_not_wipe_existing_labels(session):
+    make_messages(session, 2)
+    first, second = session.scalars(select(Message).order_by(Message.id)).all()
+    apply_annotations(session, parse_export([
+        {"data": {"radar_id": first.id}, "annotations": [annotation(1, S), annotation(2, S)]}]))
+    # A later export of the same project: task 1 shows up again, but without answers.
+    parsed = parse_export([{"data": {"radar_id": first.id}, "annotations": []},
+                           {"data": {"radar_id": second.id},
+                            "annotations": [annotation(1, L), annotation(2, L)]}])
+    assert list(parsed) == [second.id]
+    apply_annotations(session, parsed)
+    assert first.final_label == S and second.final_label == L
