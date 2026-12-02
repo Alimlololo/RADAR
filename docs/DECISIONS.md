@@ -56,3 +56,14 @@ skips pairs that cannot reach the threshold.
 `make_engine()` adds missing columns with `ALTER TABLE ... ADD COLUMN` (`radar/db.py`). Reason: the
 student already has a `radar.db` from Phase 1, and `create_all()` does not add columns. No migration
 tool for a one-table project.
+
+## D5. How the split treats sources (2026-12-02)
+
+The brief says "split by duplicate cluster and source". Gluing every source together breaks as
+soon as one source is huge (one job site = most LEGITIMATE posts = one giant group = no
+validation set). Decision: a source is used for grouping only if it holds <= 30% of the real
+messages (`MAX_SOURCE_SHARE` in `radar/models/split.py`); duplicate clusters are ALWAYS respected.
+Per-language and per-source results are reported in Phase 7 anyway.
+Synthetic posts: train only; a synthetic post that is a duplicate of a real val/test post is
+dropped (`excluded`) so that paraphrases of test posts never train the model.
+Group assignment is per label (stratified) with a fixed seed (42).
