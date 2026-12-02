@@ -8,6 +8,8 @@ LEGITIMATE_JOB.
 Command line:
     python -m radar.ingest.labelstudio_export --out data/processed/labelstudio_tasks.json
     python -m radar.ingest.labelstudio_export --only-unlabelled --real-only --dataset-version v1
+    python -m radar.ingest.labelstudio_export --only-disagreements --out adj_tasks.json
+        (after importing the A and B exports: tasks for the adjudicator's project)
 
 Then in Label Studio: Project -> Import -> upload the JSON file.
 """
@@ -24,7 +26,8 @@ from radar.db import Message, make_engine, make_session_factory
 
 
 def build_tasks(session: Session, dataset_version: str | None = None,
-                only_unlabelled: bool = False, real_only: bool = False) -> list[dict]:
+                only_unlabelled: bool = False, real_only: bool = False,
+                only_disagreements: bool = False) -> list[dict]:
     query = select(Message).order_by(Message.id)
     if dataset_version:
         query = query.where(Message.dataset_version == dataset_version)
@@ -32,6 +35,10 @@ def build_tasks(session: Session, dataset_version: str | None = None,
         query = query.where(Message.final_label.is_(None))
     if real_only:  # synthetic posts are not annotated by people
         query = query.where(Message.is_synthetic.is_(False))
+    if only_disagreements:  # both annotators answered, differently, and nobody decided yet
+        query = query.where(Message.annotator_1.is_not(None), Message.annotator_2.is_not(None),
+                            Message.annotator_1 != Message.annotator_2,
+                            Message.final_label.is_(None))
 
     return [
         {
@@ -51,10 +58,13 @@ def main() -> None:
     parser.add_argument("--dataset-version")
     parser.add_argument("--only-unlabelled", action="store_true")
     parser.add_argument("--real-only", action="store_true", help="leave out synthetic posts")
+    parser.add_argument("--only-disagreements", action="store_true",
+                        help="only posts where annotator 1 and 2 disagree (for the adjudicator)")
     args = parser.parse_args()
 
     session = make_session_factory(make_engine(get_db_path()))()
-    tasks = build_tasks(session, args.dataset_version, args.only_unlabelled, args.real_only)
+    tasks = build_tasks(session, args.dataset_version, args.only_unlabelled, args.real_only,
+                        args.only_disagreements)
     session.close()
 
     args.out.parent.mkdir(parents=True, exist_ok=True)

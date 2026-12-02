@@ -100,3 +100,58 @@ def test_unanswered_tasks_do_not_wipe_existing_labels(session):
     assert list(parsed) == [second.id]
     apply_annotations(session, parsed)
     assert first.final_label == S and second.final_label == L
+
+
+# ------------------------------------------------- separate projects A / B / adj (DECISIONS, D13)
+# Label Studio user ids are server-wide: annotator 1 = user 5 (project A), annotator 2 = user 7
+# (project B), adjudicator = user 9 (project adj). The same ids appear in every project.
+
+def project_export(user, labels_by_radar_id):
+    return [{"data": {"radar_id": rid}, "annotations": [annotation(user, label)]}
+            for rid, label in labels_by_radar_id.items()]
+
+
+def test_three_projects_full_cycle(session):
+    from radar.ingest.labelstudio_export import build_tasks
+    from radar.ingest.labelstudio_import import parse_exports
+
+    make_messages(session, 4)
+    m1, m2, m3, m4 = session.scalars(select(Message.id).order_by(Message.id)).all()
+    export_a = project_export(5, {m1: S, m2: S, m3: L, m4: OT})
+    export_b = project_export(7, {m1: S, m2: L, m3: L, m4: S})
+
+    # Step 1: A and B together -> two disagreements (m2, m4) wait for the adjudicator.
+    summary = apply_annotations(session, parse_exports([("A.json", export_a),
+                                                        ("B.json", export_b)], adjudicator=9))
+    assert summary["disagreements_without_final"] == 2
+    disputed = [t["data"]["radar_id"] for t in build_tasks(session, only_disagreements=True)]
+    assert disputed == [m2, m4]
+
+    # Step 2: the adjudicator's project holds only those tasks. Import all three; order is free.
+    export_adj = project_export(9, {m2: L, m4: OT})
+    for order in ([("A.json", export_a), ("B.json", export_b), ("adj.json", export_adj)],
+                  [("adj.json", export_adj), ("B.json", export_b), ("A.json", export_a)]):
+        parsed = parse_exports(order, adjudicator=9)
+        assert parsed[m1] == {"annotator_1": S, "annotator_2": S, "final_label": S}
+        assert parsed[m2] == {"annotator_1": S, "annotator_2": L, "final_label": L}
+        assert parsed[m3] == {"annotator_1": L, "annotator_2": L, "final_label": L}
+        assert parsed[m4] == {"annotator_1": OT, "annotator_2": S, "final_label": OT}
+    apply_annotations(session, parsed)
+    assert build_tasks(session, only_disagreements=True) == []
+    # kappa is computed from annotators 1 and 2 only, the adjudicator does not change it
+    assert compute_stats(session)["percent_agreement"] == 50.0
+
+
+def test_same_user_in_two_projects_is_an_error_with_task_id():
+    from radar.ingest.labelstudio_import import parse_exports
+    export_a = project_export(5, {1: S, 2: L})
+    export_b = project_export(7, {1: S}) + project_export(5, {2: L})  # user 5 also in project B
+    expected = r"radar_id=2: user 5 answered both in A\.json and in B\.json"
+    with pytest.raises(ValueError, match=expected):
+        parse_exports([("A.json", export_a), ("B.json", export_b)], adjudicator=9)
+
+
+def test_adjudicator_export_alone_is_refused(session):
+    from radar.ingest.labelstudio_import import parse_exports
+    with pytest.raises(ValueError, match="only adjudicator answers"):
+        parse_exports([("adj.json", project_export(9, {1: L}))], adjudicator=9)
