@@ -10,12 +10,13 @@ Read it before every phase.
    No dead buttons. No hardcoded results that should be computed.
 3. All external integrations (eGov, АФМ, «Кибернадзор») are **mock adapters**, labelled `SIMULATED`
    in UI, API and docs. Never imply Radar is connected to or approved by any authority.
-4. Privacy at ingest: anonymize before anything touches disk. Salt only in `.env`. No raw text stored.
+4. Privacy at ingest: anonymize before anything touches disk. Salt only in `.env`; keep a backup of it outside the repo
+   (losing it breaks all hashes and graph links). No raw text stored.
    No deanonymization feature. The real dataset is never published.
 5. Synthetic data: `is_synthetic=true`, train split only, never validation/test.
 6. Work phase by phase (section 14). After each phase: `pytest`, `ruff check .`, verify features
    actually work, update docs (LEARNING.md entry), list done / remaining.
-7. Platform: Windows laptop, Python 3.11, no `make` installed → every command must also work as a
+7. Platform: Windows laptop (and a Mac), Python 3.12 (switched from 3.11 on 2026-12-02), no `make` installed → every command must also work as a
    plain `python -m ...` / `npm ...` command.
 
 ## Commands
@@ -78,7 +79,7 @@ with class definitions + 3 examples each. Cohen's kappa, % agreement, class and 
 
 ## 4. Stack
 
-Python 3.11, FastAPI, Pydantic, SQLite via SQLAlchemy (no Postgres/Redis/workers).
+Python 3.12, FastAPI, Pydantic, SQLite via SQLAlchemy (no Postgres/Redis/workers).
 pandas, scikit-learn, PyTorch, Transformers (`xlm-roberta-base`), NetworkX (+Louvain), SHAP/token attribution.
 Next.js + TypeScript + Tailwind, Cytoscape.js, Recharts. pytest, ruff, optional docker-compose.
 Offline on a laptop (CPU / MPS). No paid APIs.

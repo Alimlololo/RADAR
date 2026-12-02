@@ -114,3 +114,59 @@ What the student must clarify (before Dec 13):
 3. Fallback that needs no permission: copy a small number of public vacancies by hand into
    `data/raw/TEMPLATE_news.csv` (`source_type=job_site`, URL of each vacancy); the validator and the
    anonymizer already handle it. Realistically 300 by hand is a lot: decide with the supervisor.
+
+## D9. hh.kz loader: official API with an application token (2026-12-02, replaces D8 for hh.kz)
+
+The student asked for an hh.kz loader "through the official API, if it is available". Re-checked
+2026-12-02: `GET https://api.hh.ru/vacancies?host=hh.kz` without a token answers **403 forbidden**
+(with no User-Agent: 400 `bad_user_agent`); dictionaries such as `GET /areas/40` still answer 200.
+So the API exists, but vacancy search needs a registered application.
+
+Decision: [radar/ingest/hh_loader.py](../radar/ingest/hh_loader.py) talks **only** to the documented
+API, with `HH_APP_TOKEN` and `HH_USER_AGENT` from `.env`, and refuses to start without them. No
+scraping of hh.kz pages. It has **not** been run against the real API (no token yet); it is tested
+against a fake API (`tests/test_hh_loader.py`). Before the first real run the student must:
+register an application at dev.hh.ru, read the API terms (is research use / storing vacancy texts
+allowed?), and get supervisor approval, as for every source.
+
+**Status (student's decision, 2026-12-02):** the code stays in the repository but has **not been run**.
+It is run only after the API terms are checked and storing vacancy texts is allowed.
+
+Details:
+* Text = title + salary line + description without HTML. The salary line is kept because Telegram
+  posts mention pay too; leaving it out would teach the model "no sum = legitimate" (a shortcut).
+* The API's `contacts` field is never read. E-mails/phones inside the description are anonymized.
+* Source = employer (pseudonym). Vacancies of one employer often share a template; as a source
+  they are kept in one split (D5), so the model is not tested on a template it has seen.
+* `label=LEGITIMATE_JOB` is the label *by origin*. `final_label` stays empty until two annotators
+  label the post: a scam can also be published as a vacancy.
+* All-or-nothing, like the CSV importer; re-running skips vacancies already in the database.
+* Known risk for H1 (to report, not hide): hh.kz vacancies are long and well-formatted, recruitment
+  posts are short. A model may partly learn "long, structured text = legitimate". The error
+  analysis (Phase 7) must check this, e.g. F1 on legitimate posts of similar length, and
+  `--text "подработка"` / `"курьер"` / `"без опыта"` searches bring vacancies closer to the topic.
+
+enbek.kz: unchanged (D8): no API found, robots.txt forbids vacancy pages, so no loader.
+
+## D10. Annotators do not see the source; small Phase 2 fixes (2026-12-02)
+
+* Label Studio tasks no longer include `source_type` (and never included the origin label). The
+  guide says "decide by the text, not by where it came from"; seeing `job_site` next to every hh.kz
+  vacancy would push annotators towards LEGITIMATE_JOB and inflate agreement.
+  `--real-only` leaves synthetic posts out of the export (nobody annotates them).
+* Label Studio import: a task without answers is skipped. Before, exporting a half-done project
+  reset `annotator_1/2/final_label` of those posts to empty.
+* `python -m radar.train` refuses real runs with fewer than 100 real messages that have a
+  `final_label` (`MIN_REAL_LABELLED`): the student asked for baselines "as soon as there are 100+".
+  With 100 posts the test split has ~15, so the first numbers will have very wide confidence
+  intervals; they are reported with their CI.
+
+## D11. Project moved to Python 3.12 (2026-12-02, student's decision)
+
+`pyproject.toml`: `requires-python = ">=3.12,<3.13"`, ruff `target-version = "py312"`. Why: on the
+student's Mac only Python 3.14 was installed; Label Studio did not install on it (pip still resolving
+after 20 minutes), and PyTorch (Phase 3) is safest on a version it has long supported. 3.12 was
+installed with `brew install python@3.12`; `.venv` and `.venv-labelstudio` were re-created with it.
+All 188 tests pass on 3.12; `pip install --dry-run torch transformers` resolves on 3.12 (nothing
+installed yet). The Windows laptop needs Python 3.12 too (`py -3.12 -m venv .venv`).
+To undo: change the two lines in `pyproject.toml` back and re-create `.venv`.
